@@ -1619,3 +1619,18 @@ class CompositeSubqueryTupleLookupTests(CompositeSubqueryTestCase):
             ),
             ["AUTH"],
         )
+
+    def test_component_in_with_none_when_inner_is_empty(self):
+        codes = self.projects_with_priority_bug(empty=True).values_list(
+            "code", flat=True
+        )
+
+        self.assertSequenceEqual(
+            codes.filter(priority_bug__severity_level__in=[3, None]), ["AUTH"]
+        )
+        self.assertSequenceEqual(
+            codes.exclude(priority_bug__severity_level__in=[3, None]), []
+        )
+        self.assertSequenceEqual(
+            codes.exclude(priority_bug__severity_level__in=[3]), ["AUTH"]
+        )

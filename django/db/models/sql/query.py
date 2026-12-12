@@ -1759,23 +1759,26 @@ class Query(BaseExpression):
             condition = self.build_lookup(lookups, reffed_expression, value)
             lookup_type = condition.lookup_name
             clause = WhereNode([condition], connector=AND)
-            require_outer = (
-                lookup_type == "isnull"
-                and condition.rhs is True
-                and not current_negated
-            )
-            if (
-                current_negated
-                and (lookup_type != "isnull" or condition.rhs is False)
-                and condition.rhs is not None
-            ):
+            nullable = self._expression_contains_nullable_subquery_column(condition.lhs)
+            require_outer = False
+            if lookup_type == "isnull":
+                require_outer = (
+                    condition.rhs is False if current_negated else condition.rhs is True
+                )
+            elif lookup_type == "in" and nullable:
+                require_outer = (
+                    not condition.rhs_contains_none
+                    if current_negated
+                    else condition.rhs_contains_none
+                )
+                lookup_class = condition.lhs.get_lookup("isnull")
+                if condition.rhs_contains_none:
+                    clause.add(lookup_class(condition.lhs, True), OR)
+                elif current_negated:
+                    clause.add(lookup_class(condition.lhs, False), AND)
+            elif current_negated and condition.rhs is not None:
                 require_outer = True
-                if (
-                    lookup_type != "isnull"
-                    and self._expression_contains_nullable_subquery_column(
-                        condition.lhs
-                    )
-                ):
+                if nullable:
                     lookup_class = condition.lhs.get_lookup("isnull")
                     clause.add(lookup_class(condition.lhs, False), AND)
             used_joins.update(
