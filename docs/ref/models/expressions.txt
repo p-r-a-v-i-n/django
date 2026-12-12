@@ -707,21 +707,38 @@ Using multi-column subqueries
 A ``Subquery`` can return multiple columns by calling
 :meth:`~.QuerySet.values` with multiple field names. In this case, the
 subquery has a ``CompositeField`` :ref:`output_field <output-field>`.
-Using a ``CompositeField`` as a subfield of another ``CompositeField`` isn't
-supported.
 
-Assign a multi-column ``Subquery`` using :meth:`~.QuerySet.alias`. Its
-individual subfields can then be referenced using the normal double-underscore
-lookup syntax:
+Assign a multi-column ``Subquery`` using :meth:`~.QuerySet.alias`. Each field
+listed in :meth:`~.QuerySet.values` becomes a subfield that can be referenced
+using the double-underscore syntax. For example, if the alias is ``newest``, a
+field selected as ``email`` is available as ``newest__email``:
 
 .. code-block:: pycon
 
-    >>> newest = Comment.objects.order_by("-created_at").values("email", "author__name")[:1]
-    >>> Post.objects.alias(newest=newest).values("newest__email", "newest__author__name")
+    >>> subquery = Comment.objects.order_by("-created_at").values("email", "created_at")[:1]
+    >>> Post.objects.alias(newest=subquery).values("newest__email", "newest__created_at")
 
-When using a multi-column subquery with :meth:`~.QuerySet.alias`, list its
-fields explicitly in :meth:`~.QuerySet.values`. For example, if the alias is
-``newest``, a field selected as ``email`` is available as ``newest__email``.
+The subfields can be used in filters, annotations, ordering, and other
+expressions in the same way as model fields:
+
+.. code-block:: pycon
+
+    >>> posts = Post.objects.alias(newest=subquery)
+    >>> posts.filter(newest__email__endswith="@example.com")
+    >>> posts.order_by("-newest__created_at")
+
+A multi-column ``Subquery`` can also be compared as a whole using tuple
+lookups, including :lookup:`exact`, :lookup:`lt`, :lookup:`in`, and
+:lookup:`gt`. The values in the tuple follow the order of the fields passed to
+:meth:`~.QuerySet.values`:
+
+.. code-block:: pycon
+
+    >>> posts.filter(newest=("alice@example.com", datetime(2026, 1, 1)))
+
+Subfield names can't contain double underscores. To select a field that spans
+a relation, give it another name using an expression, for example
+``values("email", author_name=F("author__name"))``.
 
 A multi-column ``Subquery`` cannot be selected as one annotation because there
 is no single result column for Django to place in ``SELECT``. Assign it using
@@ -731,7 +748,7 @@ evaluated:
 
 .. code-block:: pycon
 
-    >>> posts = Post.objects.annotate(newest=newest)
+    >>> posts = Post.objects.annotate(newest=subquery)
     >>> list(posts)
     Traceback (most recent call last):
     ...
@@ -744,13 +761,19 @@ example:
 
 .. code-block:: pycon
 
-    >>> comments = Comment.objects.values("email", "author__name")
+    >>> comments = Comment.objects.values("email", "created_at")
     >>> Post.objects.alias(comment=comments).values("title", "comment__email")
 
 If the ``Post`` queryset returns two rows and ``comments`` returns three rows,
 the resulting queryset can return six rows. Use a ``[:1]`` slice when each
 outer row should be combined with at most one subquery row. If the subquery is
 empty, the outer rows are preserved and its subfields have SQL ``NULL`` values.
+
+Using a ``CompositeField`` as a subfield of another ``CompositeField`` isn't
+supported.
+
+Correlated multi-column subqueries
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 Using :class:`OuterRef` in a multi-column ``Subquery`` isn't currently
 supported. Support may be added in a future release. For example, the following
@@ -762,29 +785,9 @@ supported:
     >>> newest_for_post = (
     ...     Comment.objects.filter(post=OuterRef("pk"))
     ...     .order_by("-created_at")
-    ...     .values("email", "author__name")[:1]
+    ...     .values("email", "created_at")[:1]
     ... )
-    >>> Post.objects.alias(newest=newest_for_post).values(
-    ...     "newest__email", "newest__author__name"
-    ... )
-
-The subfields can be used in filters, annotations, ordering, and other
-expressions in the same way as model fields. For example:
-
-.. code-block:: pycon
-
-    >>> posts = Post.objects.alias(newest=newest)
-    >>> posts.filter(newest__email__endswith="@example.com")
-    >>> posts.order_by("newest__author__name")
-
-A multi-column ``Subquery`` can also be compared as a whole using tuple
-lookups, including :lookup:`exact`, :lookup:`lt`, :lookup:`in`, and
-:lookup:`gt`. The values in the tuple follow the order of the fields passed to
-:meth:`~.QuerySet.values`:
-
-.. code-block:: pycon
-
-    >>> posts.filter(newest=("alice@example.com", "Alice"))
+    >>> Post.objects.alias(newest=newest_for_post).values("newest__email", "newest__created_at")
 
 ``Exists()`` subqueries
 ~~~~~~~~~~~~~~~~~~~~~~~
