@@ -59,11 +59,25 @@ class TupleLookupMixin:
     def get_prep_lookup(self):
         if self.rhs_is_direct_value():
             self.check_rhs_is_tuple_or_list()
+            self.flatten_rhs()
             self.check_rhs_length_equals_lhs_length()
         else:
             self.check_rhs_is_supported_expression()
             super().get_prep_lookup()
         return self.rhs
+
+    def flatten_rhs(self):
+        output_field = getattr(self.lhs, "output_field", None)
+        fields = getattr(output_field, "fields", ())
+        if len(self.rhs) != len(fields):
+            return
+        values = []
+        for field, value in zip(fields, self.rhs):
+            if field.is_composite and isinstance(value, (tuple, list)):
+                values.extend(value)
+            else:
+                values.append(value)
+        self.rhs = tuple(values)
 
     def check_rhs_is_tuple_or_list(self):
         if not isinstance(self.rhs, (tuple, list)):
