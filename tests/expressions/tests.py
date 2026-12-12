@@ -1561,6 +1561,13 @@ class CompositeFieldExpressionTests(SimpleTestCase):
             ],
         )
 
+    def test_output_field_ignores_source_names(self):
+        expression = Tuple(
+            Value(1, output_field=IntegerField(name="first")),
+            Value(2, output_field=IntegerField(name="second")),
+        )
+        self.assertEqual(expression.output_field.field_names, ("0", "1"))
+
 
 @isolate_apps("expressions")
 class SimpleExpressionTests(SimpleTestCase):

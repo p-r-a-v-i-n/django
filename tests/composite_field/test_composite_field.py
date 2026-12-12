@@ -107,6 +107,12 @@ class CompositeFieldOutputFieldTests(SimpleTestCase):
         )
         self.assertEqual(Comment._meta.get_field("text").db_column, "comment_text")
 
+    def test_fields_from_annotations(self):
+        output_field = Comment.objects.annotate(
+            score=models.Value(1), rank=models.Value(2)
+        ).query.output_field
+        self.assertEqual(output_field.field_names, ("score", "rank"))
+
     def test_clone(self):
         output_field = models.CompositeField(
             models.IntegerField(name="number"),
@@ -217,6 +223,30 @@ class CompositeSubqueryTestCase(TestCase):
 
 
 class CompositeFieldTests(CompositeSubqueryTestCase):
+
+    def test_composite_subquery_alias_direct_fields(self):
+        first_post = (
+            Post.objects.filter(user=self.ada)
+            .order_by("pk")
+            .values("title", "body")[:1]
+        )
+
+        profile = (
+            User.objects.filter(pk=self.ada.pk)
+            .alias(first_post=first_post)
+            .values("name", "first_post__title", "first_post__body")
+        )
+
+        self.assertSequenceEqual(
+            profile,
+            [
+                {
+                    "name": "Ada",
+                    "first_post__title": "Welcome",
+                    "first_post__body": "Hello",
+                }
+            ],
+        )
 
     def test_aggregate_composite_subquery_column(self):
         info = User.objects.values("email", "age")
@@ -441,30 +471,6 @@ class CompositeFieldTests(CompositeSubqueryTestCase):
         )
 
         self.assertSequenceEqual(users, ["Ada"])
-
-    def test_composite_subquery_alias_direct_fields(self):
-        first_post = (
-            Post.objects.filter(user=self.ada)
-            .order_by("pk")
-            .values("title", "body")[:1]
-        )
-
-        profile = (
-            User.objects.filter(pk=self.ada.pk)
-            .alias(first_post=first_post)
-            .values("name", "first_post__title", "first_post__body")
-        )
-
-        self.assertSequenceEqual(
-            profile,
-            [
-                {
-                    "name": "Ada",
-                    "first_post__title": "Welcome",
-                    "first_post__body": "Hello",
-                }
-            ],
-        )
 
     def test_composite_subquery_alias_filter(self):
         project = self.auth
