@@ -2599,12 +2599,7 @@ class Query(BaseExpression):
                 if item == "?":
                     continue
                 item = item.removeprefix("-")
-                if item in self.annotations or (
-                    self._get_multi_column_query(
-                        self.annotations.get(item.split(LOOKUP_SEP, 1)[0])
-                    )
-                    is not None
-                ):
+                if item in self.annotations:
                     continue
                 names_to_join = self.get_names_to_join(item)
                 # names_to_path() validates the lookup. A descriptive
