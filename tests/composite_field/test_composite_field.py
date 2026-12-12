@@ -69,6 +69,10 @@ class CompositeFieldOutputFieldTests(SimpleTestCase):
         with self.assertRaisesMessage(FieldError, "'missing' not found"):
             info.get_field("missing")
 
+    def test_repr(self):
+        info = User.objects.values("email", "age").query.output_field
+        self.assertEqual(repr(info), "<CompositeField: email, age>")
+
     def test_fields_from_select(self):
         query = User.objects.all().query
         query.add_fields(["email", "age"])
